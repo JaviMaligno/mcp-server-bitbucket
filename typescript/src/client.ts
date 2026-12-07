@@ -11,7 +11,7 @@
  * - Webhooks: list, create, get, delete
  * - Tags: list, create, delete
  * - Branch Restrictions: list, create, delete
- * - Source: file content, directory listing
+ * - Source: code search, file content, directory listing
  * - Permissions: user and group permissions
  */
 
@@ -76,6 +76,38 @@ export interface CommitHistoryOptions {
   path?: string;
   limit?: number;
   cursor?: string;
+}
+
+interface CodeSearchOptions {
+  repo_slug?: string;
+  path?: string;
+  language?: string;
+  limit?: number;
+  request_id?: string;
+  cursor?: string;
+}
+
+interface CodeSearchResponse {
+  id: string;
+  pagination?: { has_more: boolean; next_cursor?: string | null };
+  metadata?: { total_count?: number };
+  repositories?: { url: string; host: string; ns: string; name: string }[];
+  matched_files?: {
+    path: string;
+    name: string;
+    language: string | null;
+    url: string;
+    repositoryId: string;
+    version: string;
+    branch_or_tag_name?: string;
+    is_default_branch?: boolean;
+    matched_chunks: {
+      source_code: string;
+      line_range: { start: number; end: number };
+      matched_line_numbers: number[];
+      matched_ranges: [number, number, number][];
+    }[];
+  }[];
 }
 
 /** Bitbucket API client with bounded retries and resumable history. */
@@ -1105,6 +1137,55 @@ export class BitbucketClient {
   }
 
   // ==================== SOURCE ====================
+
+  async searchCode(searchTerm: string, options: CodeSearchOptions = {}) {
+    const { repo_slug, path, language, limit = 20, request_id, cursor } = options;
+    if ((request_id === undefined) !== (cursor === undefined)) {
+      throw new BitbucketError('request_id and cursor must be supplied together');
+    }
+
+    const filters = [];
+    if (repo_slug) filters.push({ attribute: 'repository', eq: repo_slug });
+    if (path) filters.push({ attribute: 'path', wildcard: path });
+    if (language) filters.push({ attribute: 'language', eq: language });
+
+    const endpoint = `workspaces/${encodeURIComponent(this.workspace)}/codesearch`;
+    const response = await this.request<CodeSearchResponse>('POST', endpoint, {
+      query: {
+        search_term: searchTerm,
+        ...(filters.length && { filters: filters.length === 1 ? filters[0] : { and: filters } }),
+      },
+      config: { max_results: limit },
+      ...(cursor !== undefined && { request_id, pagination: { next_cursor: cursor } }),
+    });
+    if (!response) throw new BitbucketError('Code search workspace not found (404)', 404, 'POST', endpoint);
+
+    return {
+      repositories: (response.repositories ?? []).map(({ url, host, ns, name }) => ({ url, host, ns, name })),
+      matched_files: (response.matched_files ?? []).map(file => ({
+        path: file.path,
+        name: file.name,
+        language: file.language,
+        url: file.url,
+        repositoryId: file.repositoryId,
+        version: file.version,
+        branch_or_tag_name: file.branch_or_tag_name,
+        is_default_branch: file.is_default_branch,
+        matched_chunks: (file.matched_chunks ?? []).map(chunk => ({
+          source_code: chunk.source_code,
+          line_range: chunk.line_range,
+          matched_line_numbers: chunk.matched_line_numbers,
+          matched_ranges: chunk.matched_ranges,
+        })),
+      })),
+      request_id: response.id,
+      has_more: response.pagination?.has_more ?? false,
+      next_cursor: response.pagination?.next_cursor ?? null,
+      ...(cursor === undefined && typeof response.metadata?.total_count === 'number' && {
+        total_count: response.metadata.total_count,
+      }),
+    };
+  }
 
   async getFileContent(
     repoSlug: string,

@@ -13,6 +13,14 @@ TypeScript version, and each section lists the Python version shipped with it.
 Up to `v0.10.0` only the Python package existed. Entries before `v0.19.2`
 were reconstructed from the git history.
 
+## [0.20.0] - TypeScript 0.20.0 / Python 0.14.0
+
+### Added
+
+- `search_code` searches default branches across the configured Bitbucket Cloud
+  workspace, with repository, path and language filters, line snippets and
+  cursor pagination in both implementations.
+
 ## [0.19.2] - TypeScript 0.19.2 / Python 0.13.1
 
 ### Fixed
@@ -185,6 +193,7 @@ were reconstructed from the git history.
   matching.
 
 [#13]: https://github.com/JaviMaligno/mcp-server-bitbucket/issues/13
+[0.20.0]: https://github.com/JaviMaligno/mcp-server-bitbucket/compare/v0.19.2...v0.20.0
 [0.19.2]: https://github.com/JaviMaligno/mcp-server-bitbucket/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/JaviMaligno/mcp-server-bitbucket/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/JaviMaligno/mcp-server-bitbucket/compare/v0.13.0...v0.19.0

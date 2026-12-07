@@ -14,9 +14,11 @@ Output format configuration:
     Set OUTPUT_FORMAT=toon for ~30-40% token savings (TOON format)
     Default is JSON for maximum compatibility
 """
-from typing import Optional
+from typing import Annotated, Optional
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
+from pydantic import Field
 
 from src.bitbucket_client import get_client
 from src.formatter import formatted
@@ -1522,7 +1524,40 @@ def delete_branch_restriction(repo_slug: str, restriction_id: int) -> dict:
     return {}
 
 
-# ==================== SOURCE (FILE BROWSING) ====================
+# ==================== SOURCE ====================
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+@handle_bitbucket_error
+@formatted
+def search_code(
+    search_term: Annotated[str, Field(max_length=1024, pattern=r"\S")],
+    repo_slug: Optional[Annotated[str, Field(pattern=r"\S")]] = None,
+    path: Optional[Annotated[str, Field(pattern=r"\S")]] = None,
+    language: Optional[Annotated[str, Field(pattern=r"\S")]] = None,
+    limit: Annotated[int, Field(strict=True, ge=1, le=100)] = 20,
+    request_id: Optional[Annotated[str, Field(pattern=r"\S")]] = None,
+    cursor: Optional[Annotated[str, Field(pattern=r"\S")]] = None,
+) -> dict:
+    """Search code across default branches in the configured Bitbucket workspace.
+
+    Args:
+        search_term: Non-blank text to search for in code.
+        repo_slug: Exact repository slug.
+        path: File path or glob such as src/*.py, matched against the full repository-relative path.
+        language: Bitbucket language name, such as python.
+        limit: Maximum results per page (1–100, default 20).
+        request_id: Previous page request_id, required with cursor.
+        cursor: Previous page next_cursor, required with request_id.
+
+    Returns:
+        Matching files and line snippets. For another page, pass request_id and
+        next_cursor as cursor, with the same search term and filters.
+    """
+    return get_client().search_code(
+        search_term, repo_slug=repo_slug, path=path, language=language,
+        limit=limit, request_id=request_id, cursor=cursor,
+    )
 
 
 @mcp.tool()

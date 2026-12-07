@@ -33,7 +33,7 @@ This repository contains both **TypeScript** and **Python** implementations:
 - **Webhooks**: list, create, get, delete
 - **Tags**: list, create, delete
 - **Branch Restrictions**: list, create, delete branch protection rules
-- **Source Browsing**: read files, list directories without cloning
+- **Source**: search code across repositories, read files, and list directories without cloning
 - **Repository Permissions**: manage user and group permissions
 - **Pipeline Variables**: manage CI/CD environment variables
 - **MCP Prompts**: reusable workflow templates (code review, release notes, etc.)
@@ -119,7 +119,7 @@ Add to `~/.cursor/mcp.json`:
 }
 ```
 
-## Available Tools (62 total)
+## Available Tools (63 total)
 
 ### Repositories
 | Tool | Description |
@@ -213,9 +213,11 @@ See [history queries, pagination and retry behavior](../docs/HISTORY.md).
 - Deployments: `list_environments`, `get_environment`, `list_deployment_history`
 - Webhooks: `list_webhooks`, `create_webhook`, `get_webhook`, `delete_webhook`
 - Branch Restrictions: `list_branch_restrictions`, `create_branch_restriction`, `delete_branch_restriction`
-- Source Browsing: `get_file_content`, `list_directory`
+- Source: `search_code`, `get_file_content`, `list_directory`
 - Permissions: User and group permission management (8 tools)
 - Projects: `list_projects`, `get_project`
+
+`search_code` searches default branches across the configured workspace. You can filter by repository slug, path glob, or language. For the next page, pass `request_id` and the returned `next_cursor` as `cursor` with the same search term and filters. Personal API tokens need `read:repository:bitbucket` and `read:workspace:bitbucket`.
 
 ## MCP Prompts
 

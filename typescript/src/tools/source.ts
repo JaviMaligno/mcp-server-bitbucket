@@ -1,12 +1,29 @@
 /**
- * Source (File Browsing) tools for Bitbucket MCP Server
+ * Source browsing and code search tools for Bitbucket MCP Server
  */
 
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod/v4';
 import { getClient } from '../client.js';
 import { validateLimit } from '../utils.js';
 
+const codeSearchInput = z.strictObject({
+  search_term: z.string().max(1024).regex(/\S/).describe('Non-blank text to search for in code'),
+  repo_slug: z.string().regex(/\S/).optional().describe('Exact repository slug'),
+  path: z.string().regex(/\S/).optional().describe('File path or glob such as src/*.ts, matched against the full repository-relative path'),
+  language: z.string().regex(/\S/).optional().describe('Bitbucket language name, such as python'),
+  limit: z.number().int().min(1).max(100).default(20).describe('Maximum results per page'),
+  request_id: z.string().regex(/\S/).optional().describe('Previous page request_id, required with cursor'),
+  cursor: z.string().regex(/\S/).optional().describe('Previous page next_cursor, required with request_id'),
+});
+
 export const definitions: Tool[] = [
+  {
+    name: 'search_code',
+    description: 'Search code across default branches in the configured Bitbucket workspace. Returns matching files and line snippets. For another page, pass request_id and next_cursor as cursor, with the same search term and filters.',
+    inputSchema: z.toJSONSchema(codeSearchInput, { io: 'input' }) as Tool['inputSchema'],
+    annotations: { readOnlyHint: true },
+  },
   {
     name: 'get_file_content',
     description: 'Get the content of a file from a repository. Read file contents without cloning.',
@@ -50,6 +67,11 @@ export const definitions: Tool[] = [
 ];
 
 export const handlers: Record<string, (args: Record<string, unknown>) => Promise<Record<string, unknown>>> = {
+  search_code: async (args) => {
+    const { search_term, ...options } = codeSearchInput.parse(args);
+    return getClient().searchCode(search_term, options);
+  },
+
   get_file_content: async (args) => {
     const client = getClient();
     const ref = (args.ref as string) || 'main';

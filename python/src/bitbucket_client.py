@@ -1714,6 +1714,72 @@ class BitbucketClient:
 
     # ==================== SOURCE ====================
 
+    def search_code(
+        self,
+        search_term: str,
+        *,
+        repo_slug: Optional[str] = None,
+        path: Optional[str] = None,
+        language: Optional[str] = None,
+        limit: int = 20,
+        request_id: Optional[str] = None,
+        cursor: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Search indexed code in the configured workspace and return one result page."""
+        if (request_id is None) != (cursor is None):
+            raise BitbucketError("request_id and cursor must be supplied together")
+
+        filters = []
+        if repo_slug:
+            filters.append({"attribute": "repository", "eq": repo_slug})
+        if path:
+            filters.append({"attribute": "path", "wildcard": path})
+        if language:
+            filters.append({"attribute": "language", "eq": language})
+
+        query: dict[str, Any] = {"search_term": search_term}
+        if filters:
+            query["filters"] = filters[0] if len(filters) == 1 else {"and": filters}
+        payload: dict[str, Any] = {"query": query, "config": {"max_results": limit}}
+        if cursor is not None:
+            payload.update(request_id=request_id, pagination={"next_cursor": cursor})
+
+        endpoint = f"workspaces/{quote(self.workspace, safe='')}/codesearch"
+        response = self._request("POST", endpoint, json=payload)
+        if response is None:
+            raise BitbucketError("Code search workspace not found (404)")
+
+        repository_fields = ("url", "host", "ns", "name")
+        file_fields = (
+            "path", "name", "language", "url", "repositoryId", "version",
+            "branch_or_tag_name", "is_default_branch",
+        )
+        chunk_fields = ("source_code", "line_range", "matched_line_numbers", "matched_ranges")
+        matched_files = []
+        for file in response.get("matched_files") or []:
+            match = {key: file[key] for key in file_fields if key in file}
+            match["matched_chunks"] = [
+                {key: chunk[key] for key in chunk_fields if key in chunk}
+                for chunk in file.get("matched_chunks") or []
+            ]
+            matched_files.append(match)
+
+        pagination = response.get("pagination") or {}
+        metadata = response.get("metadata") or {}
+        result = {
+            "repositories": [
+                {key: repo[key] for key in repository_fields if key in repo}
+                for repo in response.get("repositories") or []
+            ],
+            "matched_files": matched_files,
+            "request_id": response.get("id"),
+            "has_more": pagination.get("has_more", False),
+            "next_cursor": pagination.get("next_cursor"),
+        }
+        if cursor is None and isinstance(metadata.get("total_count"), int):
+            result["total_count"] = metadata["total_count"]
+        return result
+
     def get_file_content(
         self,
         repo_slug: str,

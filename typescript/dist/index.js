@@ -1205,6 +1205,51 @@ var BitbucketClient = class _BitbucketClient {
     );
   }
   // ==================== SOURCE ====================
+  async searchCode(searchTerm, options = {}) {
+    const { repo_slug, path, language, limit = 20, request_id, cursor } = options;
+    if (request_id === void 0 !== (cursor === void 0)) {
+      throw new BitbucketError("request_id and cursor must be supplied together");
+    }
+    const filters = [];
+    if (repo_slug) filters.push({ attribute: "repository", eq: repo_slug });
+    if (path) filters.push({ attribute: "path", wildcard: path });
+    if (language) filters.push({ attribute: "language", eq: language });
+    const endpoint = `workspaces/${encodeURIComponent(this.workspace)}/codesearch`;
+    const response = await this.request("POST", endpoint, {
+      query: {
+        search_term: searchTerm,
+        ...filters.length && { filters: filters.length === 1 ? filters[0] : { and: filters } }
+      },
+      config: { max_results: limit },
+      ...cursor !== void 0 && { request_id, pagination: { next_cursor: cursor } }
+    });
+    if (!response) throw new BitbucketError("Code search workspace not found (404)", 404, "POST", endpoint);
+    return {
+      repositories: (response.repositories ?? []).map(({ url, host, ns, name }) => ({ url, host, ns, name })),
+      matched_files: (response.matched_files ?? []).map((file) => ({
+        path: file.path,
+        name: file.name,
+        language: file.language,
+        url: file.url,
+        repositoryId: file.repositoryId,
+        version: file.version,
+        branch_or_tag_name: file.branch_or_tag_name,
+        is_default_branch: file.is_default_branch,
+        matched_chunks: (file.matched_chunks ?? []).map((chunk) => ({
+          source_code: chunk.source_code,
+          line_range: chunk.line_range,
+          matched_line_numbers: chunk.matched_line_numbers,
+          matched_ranges: chunk.matched_ranges
+        }))
+      })),
+      request_id: response.id,
+      has_more: response.pagination?.has_more ?? false,
+      next_cursor: response.pagination?.next_cursor ?? null,
+      ...cursor === void 0 && typeof response.metadata?.total_count === "number" && {
+        total_count: response.metadata.total_count
+      }
+    };
+  }
   async getFileContent(repoSlug, path, ref = "main") {
     return this.requestText(this.repoPath(repoSlug, "src", this.encodeRef(ref), this.encodeFilePath(path)));
   }
@@ -2775,7 +2820,23 @@ var handlers9 = {
 };
 
 // src/tools/source.ts
+import { z as z2 } from "zod/v4";
+var codeSearchInput = z2.strictObject({
+  search_term: z2.string().max(1024).regex(/\S/).describe("Non-blank text to search for in code"),
+  repo_slug: z2.string().regex(/\S/).optional().describe("Exact repository slug"),
+  path: z2.string().regex(/\S/).optional().describe("File path or glob such as src/*.ts, matched against the full repository-relative path"),
+  language: z2.string().regex(/\S/).optional().describe("Bitbucket language name, such as python"),
+  limit: z2.number().int().min(1).max(100).default(20).describe("Maximum results per page"),
+  request_id: z2.string().regex(/\S/).optional().describe("Previous page request_id, required with cursor"),
+  cursor: z2.string().regex(/\S/).optional().describe("Previous page next_cursor, required with request_id")
+});
 var definitions10 = [
+  {
+    name: "search_code",
+    description: "Search code across default branches in the configured Bitbucket workspace. Returns matching files and line snippets. For another page, pass request_id and next_cursor as cursor, with the same search term and filters.",
+    inputSchema: z2.toJSONSchema(codeSearchInput, { io: "input" }),
+    annotations: { readOnlyHint: true }
+  },
   {
     name: "get_file_content",
     description: "Get the content of a file from a repository. Read file contents without cloning.",
@@ -2820,6 +2881,10 @@ var definitions10 = [
   }
 ];
 var handlers10 = {
+  search_code: async (args) => {
+    const { search_term, ...options } = codeSearchInput.parse(args);
+    return getClient().searchCode(search_term, options);
+  },
   get_file_content: async (args) => {
     const client = getClient();
     const ref = args.ref || "main";
@@ -3484,7 +3549,7 @@ Summarize:
 }
 
 // src/index.ts
-var VERSION = "0.19.2";
+var VERSION = "0.20.0";
 function createServer() {
   const server = new Server(
     {

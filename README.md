@@ -36,7 +36,7 @@ See [the security update](SECURITY-UPDATE.md) for HTTP request bounds and reprod
 - **Webhooks**: list, create, get, delete
 - **Tags**: list, create, delete
 - **Branch Restrictions**: list, create, delete branch protection rules
-- **Source Browsing**: read files, list directories without cloning
+- **Source**: search code across repositories, read files, and list directories without cloning
 - **Repository Permissions**: manage user and group permissions
 - **Pipeline Variables**: manage CI/CD environment variables
 - **MCP Prompts**: reusable workflow templates (code review, release notes, etc.)
@@ -182,7 +182,7 @@ Add to `~/.cursor/mcp.json`:
 }
 ```
 
-## Available Tools (62 Python / 64 TypeScript)
+## Available Tools (63 Python / 65 TypeScript)
 
 ### Repositories
 | Tool | Description |
@@ -272,11 +272,26 @@ See [history queries, pagination and retry behavior](docs/HISTORY.md).
 | `create_tag` | Create a tag |
 | `delete_tag` | Delete a tag |
 
+### Source Search and Browsing
+
+| Tool | Description |
+|------|-------------|
+| `search_code` | Search code across default branches in the configured workspace, optionally filtering by repository slug, path glob, or language |
+| `get_file_content` | Read a file at a branch, tag, or commit |
+| `list_directory` | List directory entries at a branch, tag, or commit |
+
+`search_code` returns matching files with commit hashes, links, and snippets with line numbers.
+The first page may also include an approximate `total_count`.
+To continue when `has_more` is true, pass the previous `request_id` and `next_cursor`
+(as `cursor`) with the same `search_term` and filters. Personal API tokens need both
+`read:repository:bitbucket` and `read:workspace:bitbucket`.
+Bitbucket limits matches to repositories accessible to the configured credential.
+See the [Bitbucket Cloud code search API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-workspaces/#api-workspaces-workspace-codesearch-post).
+
 ### And more...
 - Deployments: `list_environments`, `get_environment`, `list_deployment_history`
 - Webhooks: `list_webhooks`, `create_webhook`, `get_webhook`, `delete_webhook`
 - Branch Restrictions: `list_branch_restrictions`, `create_branch_restriction`, `delete_branch_restriction`
-- Source Browsing: `get_file_content`, `list_directory`
 - Permissions: User and group permission management (8 tools)
 - Projects: `list_projects`, `get_project`
 
